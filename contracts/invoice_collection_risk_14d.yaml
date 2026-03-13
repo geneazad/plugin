@@ -8,12 +8,13 @@ metric_type: aggregate
 semantic_query: metrics.invoice_collection_risk_14d
 endpoint: /metrics/invoice_collection_risk_14d
 lifecycle:
-  status: draft
+  status: approved
   human_approver_role: finance_data_steward
 governance:
   contains_sensitive_data: false
   sensitive_fields: []
   enforcement: standard
 publish:
-  enabled: false
-  environments: []
+  enabled: true
+  environments:
+    - dev
