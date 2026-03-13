@@ -1,0 +1,44 @@
+name: Publish Data Product
+
+on:
+  workflow_dispatch:
+    inputs:
+      contract:
+        description: "Contract path to publish"
+        required: true
+        type: string
+      environment:
+        description: "Target environment"
+        required: true
+        type: choice
+        options:
+          - dev
+          - test
+          - stage
+          - prod
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -e .
+
+      - name: Publish approved contract
+        env:
+          PYTHONPATH: src
+          DI_SERVICE_URL: ${{ secrets.DI_SERVICE_URL }}
+          DI_APIKEY: ${{ secrets.DI_APIKEY }}
+          DI_ENV_MODE: ${{ secrets.DI_ENV_MODE }}
+          LOG_FILE_PATH: /tmp/di-mcp-server-logs
+        run: |
+          python3 scripts/dph_workflow.py publish-data-product "${{ inputs.contract }}" --environment "${{ inputs.environment }}"

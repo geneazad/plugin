@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "wxdi": {
+      "command": "uvx",
+      "args": [
+        "ibm-watsonx-data-intelligence-mcp-server",
+        "--transport",
+        "stdio"
+      ],
+      "env": {
+        "DI_SERVICE_URL": "${DI_SERVICE_URL}",
+        "DI_APIKEY": "${DI_APIKEY}",
+        "DI_ENV_MODE": "${DI_ENV_MODE}",
+        "LOG_FILE_PATH": "${LOG_FILE_PATH:-/tmp/di-mcp-server-logs}"
+      }
+    }
+  }
+}

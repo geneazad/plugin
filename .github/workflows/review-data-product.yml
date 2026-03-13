@@ -1,0 +1,42 @@
+name: Review Data Product
+
+on:
+  pull_request:
+    paths:
+      - "contracts/**"
+      - "metrics/**"
+      - "src/**"
+      - "schemas/**"
+      - "scripts/**"
+      - ".github/workflows/review-data-product.yml"
+
+jobs:
+  validate-and-review:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -e .
+
+      - name: Review changed contracts
+        env:
+          PYTHONPATH: src
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          from pathlib import Path
+          base = subprocess.check_output(["git", "merge-base", "origin/main", "HEAD"], text=True).strip()
+          changed = subprocess.check_output(["git", "diff", "--name-only", base, "HEAD"], text=True).splitlines()
+          contracts = [item for item in changed if item.startswith("contracts/") and item.endswith(".yaml")]
+          if not contracts:
+              print("No contract changes detected.")
+              raise SystemExit(0)
+          subprocess.run(["python3", "scripts/dph_workflow.py", "review-data-product", *contracts], check=True)
+          PY

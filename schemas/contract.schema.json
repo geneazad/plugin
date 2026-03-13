@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "IBM DPH Metric Contract",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "description",
+    "owner",
+    "domain",
+    "sharing_policy",
+    "delivery_method",
+    "metric_type",
+    "semantic_query",
+    "endpoint",
+    "lifecycle",
+    "governance",
+    "publish"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 10
+    },
+    "owner": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "domain": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "sharing_policy": {
+      "type": "string",
+      "enum": ["internal_only", "restricted", "public"]
+    },
+    "delivery_method": {
+      "type": "string",
+      "enum": ["api", "batch", "event"]
+    },
+    "metric_type": {
+      "type": "string",
+      "enum": ["aggregate", "derived", "dimension", "score"]
+    },
+    "semantic_query": {
+      "type": "string",
+      "pattern": "^metrics\\.[a-z][a-z0-9_]*$"
+    },
+    "endpoint": {
+      "type": "string",
+      "pattern": "^/metrics/[a-z][a-z0-9_]*$"
+    },
+    "lifecycle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "human_approver_role"],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["draft", "approved", "published"]
+        },
+        "human_approver_role": {
+          "type": "string",
+          "minLength": 3
+        }
+      }
+    },
+    "governance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contains_sensitive_data",
+        "sensitive_fields",
+        "enforcement"
+      ],
+      "properties": {
+        "contains_sensitive_data": {
+          "type": "boolean"
+        },
+        "sensitive_fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "enforcement": {
+          "type": "string",
+          "enum": ["standard", "masked", "restricted"]
+        }
+      }
+    },
+    "publish": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "environments"],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "environments": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["dev", "test", "stage", "prod"]
+          }
+        }
+      }
+    }
+  }
+}

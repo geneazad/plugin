@@ -1,0 +1,19 @@
+name: invoice_collection_risk_14d
+description: Total value of unpaid invoices due within the next 14 days.
+owner: finance_ops
+domain: finance
+sharing_policy: internal_only
+delivery_method: api
+metric_type: aggregate
+semantic_query: metrics.invoice_collection_risk_14d
+endpoint: /metrics/invoice_collection_risk_14d
+lifecycle:
+  status: draft
+  human_approver_role: finance_data_steward
+governance:
+  contains_sensitive_data: false
+  sensitive_fields: []
+  enforcement: standard
+publish:
+  enabled: false
+  environments: []

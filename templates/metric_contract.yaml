@@ -1,0 +1,19 @@
+name: example_metric_name
+description: concise business definition of the governed metric
+owner: business_owner_team
+domain: business_domain
+sharing_policy: internal_only
+delivery_method: api
+metric_type: aggregate
+semantic_query: metrics.example_metric_name
+endpoint: /metrics/example_metric_name
+lifecycle:
+  status: draft
+  human_approver_role: data_steward
+governance:
+  contains_sensitive_data: false
+  sensitive_fields: []
+  enforcement: standard
+publish:
+  enabled: false
+  environments: []
