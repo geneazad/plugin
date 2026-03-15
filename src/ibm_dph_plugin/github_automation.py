@@ -142,3 +142,17 @@ def create_or_update_pr(
         "pulls",
         {"title": title, "body": body, "head": branch, "base": base},
     )
+
+
+def build_pr_preview(branch: str, base: str, title: str, body: str) -> dict[str, Any]:
+    repo = os.environ.get("GITHUB_REPOSITORY", "<owner>/<repo>")
+    return {
+        "mode": "offline_preview",
+        "repository": repo,
+        "base": base,
+        "head": branch,
+        "title": title,
+        "body": body,
+        "compare_url": f"https://github.com/{repo}/compare/{base}...{branch}?expand=1",
+        "pull_url": f"https://github.com/{repo}/pull/new/{branch}",
+    }

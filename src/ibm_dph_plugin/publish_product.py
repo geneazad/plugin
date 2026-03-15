@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from .contracts import load_yaml, sql_path_for_contract
-from .mcp_client import StdioMcpClient, initialize_and_list_tools, load_mcp_server_config
+from .mcp_client import OfflineMcpClient, StdioMcpClient, initialize_and_list_tools, load_mcp_server_config
 from .review_product import review_contract_path
 
 
@@ -76,6 +76,7 @@ def publish_contract(
     config_path: Path,
     tool_name: str | None = None,
     dry_run: bool = False,
+    offline: bool = False,
 ) -> dict[str, Any]:
     review = review_contract_path(contract_path)
     payload = build_publish_payload(contract_path, environment)
@@ -89,8 +90,12 @@ def publish_contract(
     if review.readiness != "ready":
         raise ValueError("Contract is not publishable. Run review-data-product first and resolve gaps.")
 
-    command, env = load_mcp_server_config(config_path)
-    client = StdioMcpClient(command, env=env)
+    command = ["offline-demo"]
+    if offline:
+        client: StdioMcpClient | OfflineMcpClient = OfflineMcpClient()
+    else:
+        command, env = load_mcp_server_config(config_path)
+        client = StdioMcpClient(command, env=env)
     try:
         tools = initialize_and_list_tools(client)
         tool = select_publish_tool(tools, explicit_name=tool_name)
@@ -103,6 +108,7 @@ def publish_contract(
         client.close()
 
     return {
+        "mode": "offline_demo" if offline else "stdio",
         "tool": tool["name"],
         "request_payload": payload,
         "mapped_arguments": mapped_payload,

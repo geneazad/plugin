@@ -2,6 +2,12 @@
 
 This repo now provides executable helpers for IBM Data Product Hub workflows instead of docs alone. It generates governed metric artifacts, performs deterministic review checks, prepares GitHub pull requests, and publishes approved contracts to IBM Data Product Hub through the IBM Data Intelligence MCP server.
 
+The CLI now supports a more portable workflow for hosted or restricted environments:
+- automatic `.env.local` loading via `--env-file`
+- offline PR preview mode
+- offline MCP demo mode
+- dry-run publish mapping without live IBM access
+
 ## Workflow Surface
 
 The repo exposes these commands:
@@ -9,9 +15,16 @@ The repo exposes these commands:
 - `python3 scripts/dph_workflow.py create-data-product --request "<business request>"`
 - `python3 scripts/dph_workflow.py review-data-product contracts/<name>.yaml`
 - `python3 scripts/dph_workflow.py publish-data-product contracts/<name>.yaml --environment dev`
+- `python3 scripts/dph_workflow.py mcp-diagnose --timeout 10`
 - `python3 scripts/dph_workflow.py generate-pr-body contracts/<name>.yaml`
 - `python3 scripts/dph_workflow.py create-pr ...`
 - `python3 scripts/dph_workflow.py update-pr ...`
+
+By default the CLI loads environment variables from `.env.local` if present:
+
+```bash
+python3 scripts/dph_workflow.py --env-file .env.local review-data-product contracts/invoice_collection_risk_14d.yaml
+```
 
 If you prefer an installed entrypoint:
 
@@ -109,6 +122,20 @@ python3 scripts/dph_workflow.py create-pr \
 
 The implementation prefers `gh` for PR operations and falls back to the GitHub REST API when `GITHUB_TOKEN` is available. Branch, commit, and push steps still require a Git checkout.
 
+Portable demo mode:
+
+```bash
+python3 scripts/dph_workflow.py create-pr \
+  --offline \
+  --branch demo/invoice-collection-risk \
+  --commit-message "feat: demo" \
+  --title "feat: demo invoice_collection_risk_14d" \
+  --body-file /tmp/pr_body.md \
+  --contract contracts/invoice_collection_risk_14d.yaml
+```
+
+This returns a PR preview payload and URLs without requiring GitHub access or a local Git repo.
+
 ### Publish through MCP
 
 Publishing requires:
@@ -146,6 +173,41 @@ The publish implementation:
 - returns the request and result payloads.
 
 `--dry-run` renders the mapped publish payload and current readiness without calling MCP, so it can be used before approval.
+
+Offline demo mode:
+
+```bash
+python3 scripts/dph_workflow.py publish-data-product \
+  contracts/invoice_collection_risk_14d.yaml \
+  --environment dev \
+  --offline
+```
+
+This simulates a publish tool call and returns a synthetic registered response.
+
+### Diagnose MCP connectivity
+
+Use this to isolate MCP handshake and tool discovery issues before attempting a publish:
+
+```bash
+PYTHONPATH=src python3 scripts/dph_workflow.py mcp-diagnose --timeout 10
+```
+
+The command:
+- resolves the `wxdi` server from `.mcp.json`,
+- runs `initialize`,
+- sends `notifications/initialized`,
+- runs `tools/list`,
+- prints the raw initialize and tools responses,
+- fails fast if either request exceeds the timeout.
+
+Offline diagnose mode:
+
+```bash
+python3 scripts/dph_workflow.py mcp-diagnose --offline
+```
+
+This returns a synthetic `initialize` response and a demo `tools/list` payload for portable demos.
 
 ## GitHub Actions
 

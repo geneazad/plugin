@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import select
 import subprocess
 import time
 from pathlib import Path
@@ -14,8 +15,66 @@ class McpProtocolError(RuntimeError):
     pass
 
 
+class OfflineMcpClient:
+    def __init__(self, tools: list[dict[str, Any]] | None = None) -> None:
+        self._tools = tools or [
+            {
+                "name": "publish_data_product",
+                "description": "Offline demo publish tool.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "contract": {"type": "object"},
+                        "environment": {"type": "string"},
+                        "sql": {"type": "string"},
+                    },
+                },
+            }
+        ]
+
+    def close(self) -> None:
+        return None
+
+    def request(self, method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        if method == "initialize":
+            return {
+                "protocolVersion": "2024-11-05",
+                "serverInfo": {"name": "offline-mcp-demo", "version": "1.0.0"},
+                "capabilities": {"tools": {}},
+            }
+        if method == "tools/list":
+            return {"tools": self._tools}
+        if method == "tools/call":
+            return {
+                "content": [
+                    {
+                        "type": "text",
+                        "text": json.dumps(
+                            {
+                                "mode": "offline_demo",
+                                "tool_name": (params or {}).get("name"),
+                                "arguments": (params or {}).get("arguments", {}),
+                                "registered": True,
+                                "endpoint_status": "simulated",
+                            },
+                            sort_keys=True,
+                        ),
+                    }
+                ]
+            }
+        raise McpProtocolError(f"Unsupported offline MCP method: {method}")
+
+    def notify(self, method: str, params: dict[str, Any] | None = None) -> None:
+        return None
+
+
 class StdioMcpClient:
-    def __init__(self, command: list[str], env: dict[str, str] | None = None) -> None:
+    def __init__(
+        self,
+        command: list[str],
+        env: dict[str, str] | None = None,
+        request_timeout_seconds: float = 15.0,
+    ) -> None:
         self._process = subprocess.Popen(
             command,
             stdin=subprocess.PIPE,
@@ -24,6 +83,7 @@ class StdioMcpClient:
             env=env,
         )
         self._next_id = 1
+        self._request_timeout_seconds = request_timeout_seconds
 
     def close(self) -> None:
         if self._process.poll() is None:
@@ -40,10 +100,16 @@ class StdioMcpClient:
         self._process.stdin.write(header + body)
         self._process.stdin.flush()
 
-    def _read_message(self) -> dict[str, Any]:
+    def _read_message(self, deadline: float) -> dict[str, Any]:
         assert self._process.stdout is not None
         header_bytes = b""
         while b"\r\n\r\n" not in header_bytes:
+            remaining = deadline - time.time()
+            if remaining <= 0:
+                raise McpProtocolError("Timed out waiting for MCP response headers.")
+            ready, _, _ = select.select([self._process.stdout], [], [], remaining)
+            if not ready:
+                raise McpProtocolError("Timed out waiting for MCP response headers.")
             chunk = self._process.stdout.read(1)
             if not chunk:
                 stderr = b""
@@ -60,6 +126,12 @@ class StdioMcpClient:
                 break
         if content_length is None:
             raise McpProtocolError("Missing Content-Length header from MCP server.")
+        remaining = deadline - time.time()
+        if remaining <= 0:
+            raise McpProtocolError("Timed out waiting for MCP response body.")
+        ready, _, _ = select.select([self._process.stdout], [], [], remaining)
+        if not ready:
+            raise McpProtocolError("Timed out waiting for MCP response body.")
         body = self._process.stdout.read(content_length)
         return json.loads(body.decode("utf-8"))
 
@@ -74,9 +146,9 @@ class StdioMcpClient:
                 "params": params or {},
             }
         )
-        deadline = time.time() + 15
+        deadline = time.time() + self._request_timeout_seconds
         while time.time() < deadline:
-            message = self._read_message()
+            message = self._read_message(deadline)
             if message.get("id") == request_id:
                 if "error" in message:
                     raise McpProtocolError(str(message["error"]))
@@ -129,3 +201,39 @@ def initialize_and_list_tools(client: StdioMcpClient) -> list[dict[str, Any]]:
     client.notify("notifications/initialized")
     result = client.request("tools/list")
     return result.get("tools", [])
+
+
+def diagnose_mcp_server(
+    config_path: Path,
+    timeout_seconds: float,
+    offline: bool = False,
+) -> dict[str, Any]:
+    command = ["offline-demo"]
+    if offline:
+        client: StdioMcpClient | OfflineMcpClient = OfflineMcpClient()
+    else:
+        command, env = load_mcp_server_config(config_path)
+        client = StdioMcpClient(
+            command,
+            env=env,
+            request_timeout_seconds=timeout_seconds,
+        )
+    try:
+        initialize_result = client.request(
+            "initialize",
+            {
+                "protocolVersion": "2024-11-05",
+                "clientInfo": {"name": "ibm-dph-plugin", "version": "0.2.0"},
+                "capabilities": {},
+            },
+        )
+        client.notify("notifications/initialized")
+        tools_result = client.request("tools/list")
+        return {
+            "command": command,
+            "mode": "offline_demo" if offline else "stdio",
+            "initialize_result": initialize_result,
+            "tools_result": tools_result,
+        }
+    finally:
+        client.close()

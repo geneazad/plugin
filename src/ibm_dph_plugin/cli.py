@@ -5,7 +5,9 @@ import json
 from pathlib import Path
 
 from .create_product import create_data_product
-from .github_automation import create_branch_commit_and_push, create_or_update_pr, generate_pr_body
+from .env_config import apply_env_file
+from .github_automation import build_pr_preview, create_branch_commit_and_push, create_or_update_pr, generate_pr_body
+from .mcp_client import diagnose_mcp_server
 from .publish_product import publish_contract, render_publish_result
 from .review_product import review_contract_path, review_many
 
@@ -19,6 +21,7 @@ def _json_dump(payload: object) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="dph-plugin")
+    parser.add_argument("--env-file", default=str(ROOT / ".env.local"))
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     create = subparsers.add_parser("create-data-product")
@@ -34,6 +37,12 @@ def build_parser() -> argparse.ArgumentParser:
     publish.add_argument("--mcp-config", default=str(ROOT / ".mcp.json"))
     publish.add_argument("--tool-name")
     publish.add_argument("--dry-run", action="store_true")
+    publish.add_argument("--offline", action="store_true")
+
+    diagnose = subparsers.add_parser("mcp-diagnose")
+    diagnose.add_argument("--mcp-config", default=str(ROOT / ".mcp.json"))
+    diagnose.add_argument("--timeout", type=float, default=10.0)
+    diagnose.add_argument("--offline", action="store_true")
 
     pr_body = subparsers.add_parser("generate-pr-body")
     pr_body.add_argument("contract", help="Contract file used to generate the body.")
@@ -47,6 +56,7 @@ def build_parser() -> argparse.ArgumentParser:
     create_pr.add_argument("--base", default="main")
     create_pr.add_argument("--contract", required=True)
     create_pr.add_argument("--paths", nargs="*", default=[])
+    create_pr.add_argument("--offline", action="store_true")
 
     update_pr = subparsers.add_parser("update-pr")
     update_pr.add_argument("--number", required=True, type=int)
@@ -54,6 +64,7 @@ def build_parser() -> argparse.ArgumentParser:
     update_pr.add_argument("--body-file", required=True)
     update_pr.add_argument("--branch", default="")
     update_pr.add_argument("--base", default="main")
+    update_pr.add_argument("--offline", action="store_true")
 
     return parser
 
@@ -61,6 +72,8 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    env_file = Path(args.env_file) if getattr(args, "env_file", None) else None
+    apply_env_file(env_file)
 
     if args.command == "create-data-product":
         _json_dump(create_data_product(args.request, force=args.force))
@@ -78,8 +91,18 @@ def main(argv: list[str] | None = None) -> int:
             config_path=Path(args.mcp_config),
             tool_name=args.tool_name,
             dry_run=args.dry_run,
+            offline=args.offline,
         )
         print(render_publish_result(payload))
+        return 0
+
+    if args.command == "mcp-diagnose":
+        payload = diagnose_mcp_server(
+            config_path=Path(args.mcp_config),
+            timeout_seconds=args.timeout,
+            offline=args.offline,
+        )
+        _json_dump(payload)
         return 0
 
     if args.command == "generate-pr-body":
@@ -91,29 +114,46 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "create-pr":
         body = Path(args.body_file).read_text(encoding="utf-8")
-        create_branch_commit_and_push(
-            branch=args.branch,
-            commit_message=args.commit_message,
-            paths=[Path(item) for item in args.paths] if args.paths else None,
-        )
-        payload = create_or_update_pr(
-            branch=args.branch,
-            base=args.base,
-            title=args.title,
-            body=body,
-        )
+        if args.offline:
+            payload = build_pr_preview(
+                branch=args.branch,
+                base=args.base,
+                title=args.title,
+                body=body,
+            )
+        else:
+            create_branch_commit_and_push(
+                branch=args.branch,
+                commit_message=args.commit_message,
+                paths=[Path(item) for item in args.paths] if args.paths else None,
+            )
+            payload = create_or_update_pr(
+                branch=args.branch,
+                base=args.base,
+                title=args.title,
+                body=body,
+            )
         _json_dump(payload)
         return 0
 
     if args.command == "update-pr":
         body = Path(args.body_file).read_text(encoding="utf-8")
-        payload = create_or_update_pr(
-            branch=args.branch,
-            base=args.base,
-            title=args.title,
-            body=body,
-            existing_pr=args.number,
-        )
+        if args.offline:
+            payload = build_pr_preview(
+                branch=args.branch or f"pr-{args.number}",
+                base=args.base,
+                title=args.title,
+                body=body,
+            )
+            payload["number"] = args.number
+        else:
+            payload = create_or_update_pr(
+                branch=args.branch,
+                base=args.base,
+                title=args.title,
+                body=body,
+                existing_pr=args.number,
+            )
         _json_dump(payload)
         return 0
 

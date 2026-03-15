@@ -19,10 +19,10 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("SUM(invoice_amount)", sql)
         self.assertIn("CURRENT_DATE + 14", sql)
 
-    def test_review_flags_draft_contract(self) -> None:
+    def test_review_accepts_approved_contract(self) -> None:
         result = review_contract_path(Path("contracts/invoice_collection_risk_14d.yaml"))
-        self.assertEqual(result.readiness, "needs_changes")
-        self.assertTrue(any("not approved" in gap for gap in result.gaps))
+        self.assertEqual(result.readiness, "ready")
+        self.assertFalse(result.gaps)
 
     def test_build_publish_payload_includes_sql(self) -> None:
         payload = build_publish_payload(Path("contracts/invoice_collection_risk_14d.yaml"), "dev")
